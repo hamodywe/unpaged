@@ -1,0 +1,61 @@
+name: New check or format
+description: Propose a check unpaged does not make, or a config shape it cannot read
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please read [ROADMAP.md](../../blob/main/ROADMAP.md) first — a few things
+        are deliberately not planned, with reasons. In particular: this tool
+        contacts nothing, so it cannot see live Alertmanager state.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this?
+      options:
+        - A new check
+        - A configuration shape that is not read
+        - A Kubernetes operator resource (PrometheusRule, AlertmanagerConfig)
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong today
+      description: The failure as it happens to a person. What fired, who should have been told, and how long before anyone noticed?
+    validations:
+      required: true
+
+  - type: textarea
+    id: example
+    attributes:
+      label: A configuration that shows it
+      description: Redacted. Receiver names and matchers are enough.
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: certainty
+    attributes:
+      label: Will a human provably not be told, or is it only suspicious?
+      description: "Provably is an error; suspicious is a warning. If it can be correct sometimes — a watched catch-all, a deliberate black hole — say when."
+    validations:
+      required: true
+
+  - type: input
+    id: fix
+    attributes:
+      label: The one-line fix
+      description: Every finding prints a specific remediation. If it cannot be stated in a sentence, the check is not ready.
+    validations:
+      required: true
+
+  - type: input
+    id: existing
+    attributes:
+      label: Do promtool or amtool already report it?
+      description: "Config validity is their job and they do it better. This tool answers the question neither of them asks."

@@ -1,0 +1,202 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # The suite runs the TypeScript sources directly, which needs the type
+        # stripping that became the default in Node 22.18. The published package
+        # is compiled and supports Node 20.10 — verified below rather than
+        # assumed here.
+        node: ['22.18', '24']
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node dist/cli.js --version
+
+  supported-runtime:
+    name: oldest supported runtime (node 20.10)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.10'
+      - name: Run the built CLI on the oldest supported Node
+        run: |
+          node --version
+          node dist/cli.js --version
+          node dist/cli.js examples/silent --json > report.json || true
+          node -e "
+            const r = require('./report.json');
+            if (r.schemaVersion !== 1) throw new Error('unexpected schema version');
+            if (r.summary.unpaged !== 3) {
+              throw new Error('detection changed on the old runtime');
+            }
+            console.log('ok on node ' + process.version);
+          "
+
+  selfcheck:
+    name: self-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: The silent fixture must find every mechanism
+        run: |
+          node src/cli.ts examples/silent --json > silent.json || true
+          node -e "
+            const r = require('./silent.json');
+            const rules = new Set(r.findings.map((f) => f.ruleId));
+            for (const id of ['alert-reaches-nobody', 'route-unreachable',
+                              'receiver-notifies-nothing', 'alert-always-inhibited',
+                              'receiver-never-routed-to']) {
+              if (!rules.has(id)) throw new Error('the fixture lost ' + id);
+            }
+            if (r.summary.unpaged !== 3) {
+              throw new Error('expected 3 unpaged alerts, got ' + r.summary.unpaged);
+            }
+            console.log('silent fixture ok');
+          "
+
+      - name: The report must say where each alert actually goes
+        run: |
+          node -e "
+            const r = require('./silent.json');
+            const d = r.destinations.find((x) => x.rule.name === 'DatabaseConnectionsExhausted');
+            if (!d.fellThrough) throw new Error('that alert matches no route');
+            if (d.receivers.join() !== 'null') {
+              throw new Error('it should be delivered by the root receiver, got ' + d.receivers);
+            }
+            console.log('destination resolution ok');
+          "
+
+      - name: No secret from alertmanager.yml may appear in the report
+        run: |
+          # A real alertmanager.yml holds routing keys and webhook URLs. Findings
+          # quote names and matchers only, and this is what keeps it that way.
+          if grep -q "not-a-real-key" silent.json; then
+            echo "a notifier secret reached the report"
+            exit 1
+          fi
+          echo "no notifier configuration echoed"
+
+      - name: The silent fixture must exit 1
+        run: |
+          node src/cli.ts examples/silent > /dev/null 2>&1
+          code=$?
+          # 1 means findings. 2 would mean the tool could not run, which must
+          # not be mistaken for a successful detection.
+          if [ "$code" -ne 1 ]; then
+            echo "expected exit 1, got $code"
+            exit 1
+          fi
+
+      # The correct answer must produce silence — from a routing tree doing real
+      # work, not one catch-all that swallows everything.
+      - name: The heard fixture must be completely clean
+        run: |
+          node src/cli.ts examples/heard --json > heard.json
+          node -e "
+            const r = require('./heard.json');
+            if (r.findings.length) {
+              console.log(JSON.stringify(r.findings, null, 2));
+              throw new Error('a rule fired on the routing tree that does everything right');
+            }
+            const targets = new Set(r.destinations.flatMap((d) => d.receivers));
+            if (targets.size < 3) {
+              throw new Error('the heard fixture should exercise several receivers, not one catch-all');
+            }
+            console.log('heard fixture is clean across ' + targets.size + ' receivers, as intended');
+          "
+
+      - name: Rules without a routing tree must not report a pass
+        run: |
+          node src/cli.ts examples/silent --config nope.yml --json > noroute.json
+          node -e "
+            const r = require('./noroute.json');
+            if (r.summary.routeFile !== null) throw new Error('there is no config at nope.yml');
+            if (r.findings[0].ruleId !== 'no-alertmanager-config') {
+              throw new Error('a run that routed nothing must say so');
+            }
+            console.log('coverage honesty ok');
+          "
+
+      - name: The report must be deterministic
+        run: |
+          node src/cli.ts examples/silent --json > first.json || true
+          node src/cli.ts examples/silent --json > second.json || true
+          diff first.json second.json || {
+            echo "two runs on the same input disagreed"
+            exit 1
+          }
+
+  publint:
+    name: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check the published package shape
+        run: |
+          npm pack --dry-run
+          node -e "
+            const fs = require('fs');
+            for (const f of ['dist/cli.js', 'dist/index.js', 'dist/index.d.ts']) {
+              if (!fs.existsSync(f)) throw new Error('missing from build: ' + f);
+            }
+            const pkg = require('./package.json');
+            if (Object.keys(pkg.dependencies || {}).length) {
+              throw new Error('unpaged must ship with zero runtime dependencies');
+            }
+            const { VERSION } = require('./dist/version.js');
+            if (VERSION !== pkg.version) {
+              throw new Error('VERSION (' + VERSION + ') does not match package.json (' + pkg.version + ')');
+            }
+            console.log('package shape ok');
+          "

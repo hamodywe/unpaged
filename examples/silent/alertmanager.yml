@@ -1,0 +1,41 @@
+route:
+  # Everything that matches nothing ends up here, silently.
+  receiver: 'null'
+  group_by: ['alertname']
+  routes:
+    - matchers: ['severity="page"']
+      receiver: pagerduty
+
+    # Never reached: the route above matches everything this one does, and does
+    # not set `continue`.
+    - matchers: ['severity="page"', 'team="platform"']
+      receiver: platform-slack
+
+    - matchers: ['severity="ticket"']
+      receiver: jira
+
+inhibit_rules:
+  # Meant to hide node-scoped symptoms while the node itself is paging. Written
+  # so that a node alert satisfies the source and the target at once.
+  - source_matchers: ['severity="page"']
+    target_matchers: ['scope="node"']
+    equal: ['team']
+
+receivers:
+  - name: 'null'
+
+  - name: pagerduty
+    pagerduty_configs:
+      - routing_key: 'not-a-real-key'
+
+  - name: platform-slack
+    slack_configs:
+      - channel: '#platform-alerts'
+
+  # The integration was removed and never replaced.
+  - name: jira
+
+  # Left over from a route that was renamed.
+  - name: legacy-email
+    email_configs:
+      - to: 'oncall@example.com'

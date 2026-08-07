@@ -1,0 +1,65 @@
+{
+  "name": "unpaged",
+  "version": "0.1.0",
+  "description": "Finds the Prometheus alerts that reach nobody — the ones no route matches, that Alertmanager silently delivers to a receiver which notifies nothing.",
+  "keywords": [
+    "prometheus",
+    "alertmanager",
+    "alerting",
+    "observability",
+    "sre",
+    "monitoring",
+    "oncall",
+    "static-analysis",
+    "cli",
+    "developer-tools"
+  ],
+  "homepage": "https://github.com/hamodywe/unpaged#readme",
+  "bugs": {
+    "url": "https://github.com/hamodywe/unpaged/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hamodywe/unpaged.git"
+  },
+  "license": "MIT",
+  "author": "hamodywe",
+  "type": "module",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "bin": {
+    "unpaged": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "prepublishOnly": "npm run clean && npm run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "test:coverage": "node --test --experimental-test-coverage \"test/*.test.ts\"",
+    "selfcheck": "node src/cli.ts examples/silent"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {},
+  "publishConfig": {
+    "access": "public"
+  }
+}

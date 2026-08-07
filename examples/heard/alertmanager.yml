@@ -1,0 +1,46 @@
+route:
+  # A catch-all that is genuinely watched, so an alert nobody wrote a route for
+  # is still audible rather than silently discarded.
+  receiver: platform-slack
+  group_by: ['alertname']
+  routes:
+    # Narrow first, broad after — which is what makes both of them reachable.
+    - matchers: ['severity="page"', 'team="platform"']
+      receiver: platform-pagerduty
+
+    - matchers: ['severity="page"']
+      receiver: pagerduty
+
+    - matchers: ['severity="ticket"']
+      receiver: jira
+
+    - matchers: ['team="data"']
+      receiver: data-slack
+
+inhibit_rules:
+  # The source is the cause and the target is the symptom, and no single alert
+  # can satisfy both: a node alert is not itself scoped to a node's services.
+  - source_matchers: ['alertname="NodeUnreachable"']
+    target_matchers: ['scope="node-service"']
+    equal: ['instance']
+
+receivers:
+  - name: platform-slack
+    slack_configs:
+      - channel: '#platform-alerts'
+
+  - name: platform-pagerduty
+    pagerduty_configs:
+      - routing_key: 'not-a-real-key'
+
+  - name: pagerduty
+    pagerduty_configs:
+      - routing_key: 'not-a-real-key'
+
+  - name: jira
+    webhook_configs:
+      - url: 'https://example.com/jira'
+
+  - name: data-slack
+    slack_configs:
+      - channel: '#data-alerts'

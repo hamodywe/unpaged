@@ -1,0 +1,67 @@
+name: Wrong verdict
+description: An alert reported as unrouted that does page someone, or a silent one that was missed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Please redact your `alertmanager.yml` before pasting it.** Routing keys,
+        webhook URLs and SMTP passwords live in that file. This tool never prints
+        them, but an issue is public — replace them with placeholders.
+
+        If `amtool` disagrees with this tool, `amtool` is right and that is a bug
+        here:
+
+        ```bash
+        amtool config routes test --config.file=alertmanager.yml severity=critical team=data
+        ```
+
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Which way did it get it wrong?
+      options:
+        - An alert was reported as reaching nobody, but it does page someone
+        - An alert reached nobody during an incident and nothing was reported
+        - A route was called unreachable but it does receive alerts
+    validations:
+      required: true
+
+  - type: input
+    id: rule
+    attributes:
+      label: Rule id
+      description: "From the output — for example `alert-reaches-nobody`."
+
+  - type: textarea
+    id: routing
+    attributes:
+      label: The routing tree
+      description: "The `route:` block, in order — order is what decides a match, so a reordered paste changes the answer. Receiver names only; no notifier configuration is needed."
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: labels
+    attributes:
+      label: The alert's labels
+      description: "Including any set outside the rule file — `external_labels` and relabelling both change routing and are not read by this tool."
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: amtool
+    attributes:
+      label: What amtool says
+      description: The output of `amtool config routes test` for those labels, if you can run it. It uses the real implementation and settles most disagreements immediately.
+      render: text
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`unpaged --version`"
+    validations:
+      required: true
