@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-08-08
+
+Coverage fix. 0.1.0 found **no alerts at all** in a repository that defines them as Kubernetes custom resources, and reporting zero alerts reads exactly like reporting zero problems — the failure this tool exists to find, in the tool itself.
+
+### Added
+
+- **`PrometheusRule` custom resources are read.** The Prometheus Operator puts the same `groups:` structure under `spec:`, which is how kube-prometheus-stack generates alerts and how most alerts in a Kubernetes repository are written. Only the root-level shape was read before, so those files were parsed, matched no `groups:` key, and contributed nothing.
+- **Multi-document manifests are read in full.** A file is split on `---` and every document is scanned. Previously only the first document was parsed, silently dropping every alert after a separator — common in a bundled manifest where the rules follow a ConfigMap or a ServiceMonitor. Line numbers carry each document's offset, so a finding points at the real line in the real file. A `---` inside a block scalar is not treated as a separator.
+- `groupsRoot` and `splitDocuments` are exported for anyone building on the scanner.
+- `examples/silent/rules/kubernetes.yaml` — a `PrometheusRule` in both fixtures, so the correct twin has to route it too, and CI fails if CRD discovery ever regresses.
+
+### Fixed
+
+- Alerts inside a `PrometheusRule` reported line 1. Line positions are keyed by their path from the document root, and the `spec.` prefix was missing from the lookup — a finding pointing at the wrong line is a finding nobody can act on.
+- Grammar in two findings when exactly one alert is involved: "1 alert routes to `jira`" and "1 alert matches no route and ends at `null`".
+
 ## [0.1.0] — 2026-08-08
 
 First release.
@@ -30,5 +46,6 @@ First release.
 - Zero runtime dependencies. Read-only, offline, deterministic — no Prometheus or Alertmanager is contacted and nothing is executed.
 - Templated routing labels are listed rather than guessed at, in either direction. Timing (`mute_time_intervals`, grouping) and labels added outside the rule file (`external_labels`, relabelling) are not modelled, and are documented as limitations rather than half-checked.
 
-[Unreleased]: https://github.com/hamodywe/unpaged/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hamodywe/unpaged/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hamodywe/unpaged/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hamodywe/unpaged/releases/tag/v0.1.0

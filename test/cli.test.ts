@@ -75,13 +75,13 @@ describe('reporters', () => {
     const payload = JSON.parse(renderJson(await analyze({ root: SILENT })));
     assert.equal(payload.schemaVersion, 1);
     assert.equal(payload.tool.name, 'unpaged');
-    assert.equal(payload.summary.alerts, 5);
+    assert.equal(payload.summary.alerts, 6);
     assert.ok(payload.summary.unpaged > 0);
   });
 
   it('includes where every alert ends up', async () => {
     const payload = JSON.parse(renderJson(await analyze({ root: SILENT })));
-    assert.equal(payload.destinations.length, 5);
+    assert.equal(payload.destinations.length, 6);
     assert.ok(payload.destinations.some((entry: { fellThrough: boolean }) => entry.fellThrough));
   });
 
@@ -149,7 +149,7 @@ describe('the command line, end to end', () => {
   it('exits 1 on the silent fixture and counts the unpaged alerts', async () => {
     const { code, stdout, stderr } = await run([SILENT]);
     assert.equal(code, 1);
-    assert.match(stdout, /5 alerting rules/);
+    assert.match(stdout, /6 alerting rules/);
     assert.match(stderr, /would page nobody/);
   });
 

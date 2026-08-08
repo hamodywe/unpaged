@@ -1,6 +1,6 @@
 {
   "name": "unpaged",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Finds the Prometheus alerts that reach nobody — the ones no route matches, that Alertmanager silently delivers to a receiver which notifies nothing.",
   "keywords": [
     "prometheus",

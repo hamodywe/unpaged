@@ -338,10 +338,10 @@ describe('the silent fixture', () => {
     }
   });
 
-  it('counts three of five alerts as paging nobody', async () => {
+  it('counts four of six alerts as paging nobody', async () => {
     const { summary } = await analyze({ root: SILENT });
-    assert.equal(summary.alerts, 5);
-    assert.equal(summary.unpaged, 3);
+    assert.equal(summary.alerts, 6);
+    assert.equal(summary.unpaged, 4);
   });
 
   it('says where each alert actually ends up', async () => {

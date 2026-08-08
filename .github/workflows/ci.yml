@@ -65,7 +65,7 @@ jobs:
           node -e "
             const r = require('./report.json');
             if (r.schemaVersion !== 1) throw new Error('unexpected schema version');
-            if (r.summary.unpaged !== 3) {
+            if (r.summary.unpaged !== 4) {
               throw new Error('detection changed on the old runtime');
             }
             console.log('ok on node ' + process.version);
@@ -93,10 +93,27 @@ jobs:
                               'receiver-never-routed-to']) {
               if (!rules.has(id)) throw new Error('the fixture lost ' + id);
             }
-            if (r.summary.unpaged !== 3) {
-              throw new Error('expected 3 unpaged alerts, got ' + r.summary.unpaged);
+            if (r.summary.unpaged !== 4) {
+              throw new Error('expected 4 unpaged alerts, got ' + r.summary.unpaged);
             }
             console.log('silent fixture ok');
+          "
+
+      - name: A PrometheusRule must be read like any other rules file
+        run: |
+          # 0.1.0 found zero alerts in a CRD, and zero alerts reads as zero
+          # problems. This is the assertion that keeps that from returning.
+          node -e "
+            const r = require('./silent.json');
+            const d = r.destinations.find((x) => x.rule.name === 'IngressCertExpiring');
+            if (!d) throw new Error('the PrometheusRule alert was not discovered');
+            if (d.rule.file !== 'rules/kubernetes.yaml') {
+              throw new Error('unexpected source file: ' + d.rule.file);
+            }
+            if (d.rule.line < 2) {
+              throw new Error('a CRD alert reported line ' + d.rule.line + ', which points at nothing');
+            }
+            console.log('CRD discovery ok at line ' + d.rule.line);
           "
 
       - name: The report must say where each alert actually goes

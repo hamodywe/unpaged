@@ -32,30 +32,95 @@ export async function readRules(root: string): Promise<RuleScan> {
     const source = await readFile(path.join(root, relative), 'utf8').catch(() => undefined);
     if (source === undefined) continue;
 
-    // A cheap gate before parsing: a rules file always has a `groups:` key and
-    // at least one `alert:`, and a repository is mostly other YAML.
+    // A cheap gate before parsing: any rules file has a `groups:` key and at
+    // least one `alert:`, and a repository is mostly other YAML.
     if (!/^\s*groups\s*:/m.test(source)) continue;
     if (!/^\s*-?\s*alert\s*:/m.test(source)) continue;
 
-    const parsed = parseYaml(source);
-    const document = asMap(parsed.value);
-    if (document === null) {
-      warnings.push(`${relative} could not be parsed`);
-      continue;
+    const before = rules.length;
+    let parsedAny = false;
+
+    // A manifest file routinely holds several documents. Reading only the
+    // first would silently drop every alert after the first `---`.
+    for (const chunk of splitDocuments(source)) {
+      const parsed = parseYaml(chunk.text);
+      const document = asMap(parsed.value);
+      if (document === null) continue;
+
+      parsedAny = true;
+
+      const { map, prefix } = groupsRoot(document);
+      rules.push(...readGroups(map, relative, parsed.lines, chunk.offset, prefix));
     }
 
-    const before = rules.length;
-    rules.push(...readGroups(document, relative, parsed.lines));
+    if (!parsedAny) warnings.push(`${relative} could not be parsed`);
     if (rules.length > before) files.push(relative);
   }
 
   return { rules, files, warnings };
 }
 
+/**
+ * The map holding `groups:`, whichever shape the file is written in.
+ *
+ * A plain Prometheus rules file has `groups:` at the root. A Kubernetes
+ * `PrometheusRule` — which is how most clusters define alerts, and what
+ * kube-prometheus-stack generates — puts the identical structure under `spec`.
+ * Reading only the first found no alerts at all in the majority of real
+ * repositories, and a tool that reports zero alerts reports no problems.
+ *
+ * The prefix comes back with it because line positions are keyed by their path
+ * from the document root. Without it every alert in a CRD reports line 1, which
+ * is a report nobody can act on.
+ */
+export function groupsRoot(document: YamlMap): { map: YamlMap; prefix: string } {
+  if (document['groups'] !== undefined) return { map: document, prefix: '' };
+
+  const spec = asMap(document['spec']);
+  return spec !== null && spec['groups'] !== undefined
+    ? { map: spec, prefix: 'spec.' }
+    : { map: document, prefix: '' };
+}
+
+/**
+ * Split a multi-document YAML file, keeping each document's line offset.
+ *
+ * Kubernetes manifests are routinely several documents in one file. The offset
+ * keeps reported line numbers pointing at the real line rather than at the
+ * position within a fragment.
+ */
+export function splitDocuments(source: string): { text: string; offset: number }[] {
+  const lines = source.split('\n');
+  const documents: { text: string; offset: number }[] = [];
+
+  let current: string[] = [];
+  let offset = 0;
+
+  for (const [index, line] of lines.entries()) {
+    if (/^---\s*$/.test(line)) {
+      if (current.some((entry) => entry.trim() !== '')) {
+        documents.push({ text: current.join('\n'), offset });
+      }
+      current = [];
+      offset = index + 1;
+      continue;
+    }
+    current.push(line);
+  }
+
+  if (current.some((entry) => entry.trim() !== '')) {
+    documents.push({ text: current.join('\n'), offset });
+  }
+
+  return documents.length > 0 ? documents : [{ text: source, offset: 0 }];
+}
+
 function readGroups(
   document: YamlMap,
   file: string,
   lines: ReadonlyMap<string, number>,
+  lineOffset = 0,
+  keyPrefix = '',
 ): AlertRule[] {
   const rules: AlertRule[] = [];
 
@@ -84,9 +149,9 @@ function readGroups(
         templatedLabels: templated,
         expr: asString(ruleMap['expr']) ?? '',
         forDuration: asString(ruleMap['for']),
-        line: lines.get(`groups[${groupIndex}].rules[${ruleIndex}]`)
-          ?? lines.get(`groups[${groupIndex}]`)
-          ?? 1,
+        line: lineOffset + (lines.get(`${keyPrefix}groups[${groupIndex}].rules[${ruleIndex}]`)
+          ?? lines.get(`${keyPrefix}groups[${groupIndex}]`)
+          ?? 1),
       });
     }
   }

@@ -161,8 +161,8 @@ export function checkFellThrough(
     ruleId: silent ? 'alert-reaches-nobody' : 'alert-falls-through-to-root',
     severity: silent ? 'error' : 'warning',
     title: silent
-      ? `${fallen.length} alert${fallen.length === 1 ? '' : 's'} match no route and end at \`${rootReceiver ?? 'no receiver'}\`, which notifies nothing`
-      : `${fallen.length} alert${fallen.length === 1 ? '' : 's'} match no route and fall through to \`${rootReceiver}\``,
+      ? `${fallen.length} alert${fallen.length === 1 ? ' matches' : 's match'} no route and end${fallen.length === 1 ? 's' : ''} at \`${rootReceiver ?? 'no receiver'}\`, which notifies nothing`
+      : `${fallen.length} alert${fallen.length === 1 ? ' matches' : 's match'} no route and fall${fallen.length === 1 ? 's' : ''} through to \`${rootReceiver}\``,
     consequence: silent
       ? 'Alertmanager never reports that nothing matched — it delivers to whatever route the alert stopped at, and that is the root. The root receiver here sends nothing, so these alerts fire, appear in the Alertmanager UI, and reach no human at all. Every dashboard involved stays green.'
       : 'Nothing was written for these alerts, so they are handled by the catch-all. That may be intended. It is worth knowing, because the catch-all is where alerts go to be ignored once it collects more than a handful.',
@@ -212,7 +212,7 @@ export function checkSilentReceivers(
     return {
       ruleId: 'receiver-notifies-nothing',
       severity: (isNamedNull ? 'warning' : 'error') as Severity,
-      title: `${group.length} alert${group.length === 1 ? '' : 's'} route to \`${name}\`, which has no notifier`,
+      title: `${group.length} alert${group.length === 1 ? ' routes' : 's route'} to \`${name}\`, which has no notifier`,
       consequence: isNamedNull
         ? 'The name suggests this is deliberate, and discarding noisy alerts is a legitimate thing to do. It is listed because a route into a black hole looks identical to a route that works, and the difference matters when somebody is deciding whether an alert is covered.'
         : 'The receiver exists, the route matches, and Alertmanager reports success — it delivered the alert to a receiver that was configured to do nothing with it. There is no error anywhere: not in the logs, not in the UI, not in any check. The alert is simply never seen.',

@@ -1,0 +1,20 @@
+# How most clusters actually define alerts: a PrometheusRule custom resource,
+# which kube-prometheus-stack generates and Argo/Flux deploy. The rules are the
+# same shape, one level down under `spec`.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ingress-alerts
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: ingress
+      rules:
+        # team="edge" matches no route either. Same silence, different file.
+        - alert: IngressCertExpiring
+          expr: probe_ssl_earliest_cert_expiry - time() < 86400 * 14
+          for: 1h
+          labels:
+            severity: warning
+            team: edge

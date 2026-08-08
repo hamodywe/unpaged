@@ -17,6 +17,9 @@ route:
     - matchers: ['team="data"']
       receiver: data-slack
 
+    - matchers: ['team="edge"']
+      receiver: platform-slack
+
 inhibit_rules:
   # The source is the cause and the target is the symptom, and no single alert
   # can satisfy both: a node alert is not itself scoped to a node's services.

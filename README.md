@@ -21,17 +21,18 @@ Prometheus is healthy. Alertmanager reports a successful delivery, because from 
 ```
 $ npx unpaged .
 
-5 alerting rules · 2 reach somebody · 3 page nobody
-  ████████████                   40% would wake somebody up
+6 alerting rules · 2 reach somebody · 4 page nobody
+  ██████████                     33% would wake somebody up
 
-  alertmanager.yml · 1 rule file
+  alertmanager.yml · 2 rule files
 
 error   alert-reaches-nobody alertmanager.yml:1
-  2 alerts match no route and end at `null`, which notifies nothing
+  3 alerts match no route and end at `null`, which notifies nothing
   fix: Add a route whose matchers cover these alerts, or give the root receiver
        a real notifier so the catch-all is at least audible.
-    rules/platform.yml:15 — DatabaseConnectionsExhausted
-    rules/platform.yml:23 — PipelineBacklogGrowing
+    rules/kubernetes.yaml:15 — IngressCertExpiring
+    rules/platform.yml:14 — DatabaseConnectionsExhausted
+    rules/platform.yml:22 — PipelineBacklogGrowing
 
 error   alert-always-inhibited alertmanager.yml:20
   an alert matches both sides of an inhibition rule
@@ -90,6 +91,17 @@ Exit code `1` when something at or above the threshold is found, `0` when clean,
 | `no-alertmanager-config` | info | Rules but no routing tree. Never reported as a pass. |
 
 Full reasoning and the fix for each is in [`docs/rules.md`](docs/rules.md).
+
+### What it reads
+
+Every `.yaml` / `.yml` file in the repository that has a `groups:` key and at least one `alert:`, in either shape:
+
+- a **plain Prometheus rules file**, with `groups:` at the root;
+- a **`PrometheusRule`** custom resource, where the identical structure sits under `spec:` — how kube-prometheus-stack and the Prometheus Operator define alerts, and how most alerts in a Kubernetes repository are actually written.
+
+Multi-document manifests are read in full: a file is split on `---` and every document is scanned, so alerts after the first separator are not dropped. Reported line numbers account for the separator and point at the real line in the real file.
+
+Recording rules are skipped — they produce a series, not a notification.
 
 ### The routing rules this is built on
 
